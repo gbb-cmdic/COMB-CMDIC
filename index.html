@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Combustible">
+<link rel="manifest" href="manifest.json">
+<title>Control de Combustible</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap');
+
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --card2: #1c2128;
+    --border: #30363d;
+    --accent: #f0883e;
+    --accent-dim: rgba(240,136,62,0.15);
+    --green: #3fb950;
+    --green-dim: rgba(63,185,80,0.15);
+    --red: #f85149;
+    --blue: #58a6ff;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --sans: 'Inter', system-ui, sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overscroll-behavior: none;
+  }
+
+  body { display: flex; flex-direction: column; }
+
+  /* STATUS BAR */
+  #status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+  }
+  .app-title {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+  }
+  .status-right { display: flex; align-items: center; gap: 10px; }
+  .sync-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    transition: background 0.3s;
+  }
+  .sync-dot.offline { background: var(--red); }
+  .sync-dot.syncing { background: var(--accent); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .pending-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 2px 7px;
+    border-radius: 10px;
+    display: none;
+  }
+  .pending-badge.show { display: inline-block; }
+  .login-btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    background: none;
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .login-btn:active { background: var(--card2); }
+
+  /* MAIN SCROLL AREA */
+  #main { flex: 1; overflow-y: auto; padding: 16px; padding-bottom: 40px; }
+
+  /* SCREENS */
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  /* FORM CARD */
+  .form-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .form-card-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .form-card-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.3px;
+  }
+  .field label span { color: var(--red); margin-left: 2px; }
+
+  .field select,
+  .field input[type="number"],
+  .field input[type="text"],
+  .field textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 13px 14px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 16px; /* 16px evita zoom en iOS */
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+    transition: border-color 0.2s;
+  }
+  .field select:focus,
+  .field input:focus,
+  .field textarea:focus {
+    border-color: var(--accent);
+  }
+  .field select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%237d8590' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 38px;
+  }
+  .field select option { background: #1c2128; }
+  .field textarea { resize: none; min-height: 80px; line-height: 1.5; }
+
+  /* LITROS con botones +/- */
+  .litros-row {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .litros-row:focus-within { border-color: var(--accent); }
+  .litros-btn {
+    width: 52px;
+    height: 52px;
+    background: var(--card2);
+    border: none;
+    color: var(--text);
+    font-size: 22px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s;
+    user-select: none;
+  }
+  .litros-btn:active { background: var(--border); }
+  .litros-input {
+    flex: 1;
+    background: transparent;
+    border: none !important;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 22px !important;
+    font-weight: 500;
+    color: var(--accent) !important;
+    padding: 0 !important;
+    outline: none;
+  }
+  .litros-unit {
+    font-size: 13px;
+    color: var(--muted);
+    padding-right: 14px;
+    font-family: var(--mono);
+  }
+
+  /* DATETIME display */
+  .datetime-display {
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 13px 14px;
+    font-family: var(--mono);
+    font-size: 14px;
+    color: var(--blue);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .datetime-refresh {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 0;
+  }
+
+  /* SUBMIT BTN */
+  .btn-submit {
+    width: 100%;
+    padding: 16px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 10px;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    margin-top: 8px;
+  }
+  .btn-submit:active { transform: scale(0.98); opacity: 0.9; }
+  .btn-submit:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* SUCCESS STATE */
+  #success-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    text-align: center;
+    padding: 40px 20px;
+  }
+  .success-icon {
+    width: 72px; height: 72px;
+    background: var(--green-dim);
+    border: 2px solid var(--green);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    margin-bottom: 20px;
+  }
+  #success-screen h2 { font-size: 22px; margin-bottom: 8px; }
+  #success-screen p { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+  .sync-status-msg {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    margin-top: 8px;
+  }
+  .btn-new {
+    margin-top: 32px;
+    padding: 14px 32px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .btn-new:active { border-color: var(--accent); }
+
+  /* HISTORIAL */
+  .historial-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .historial-header h3 { font-size: 16px; font-weight: 600; }
+  .filter-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .filter-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--card);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .filter-chip.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-dim);
+  }
+  .registro-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    position: relative;
+  }
+  .registro-card.pending { border-left: 3px solid var(--accent); }
+  .registro-card.synced { border-left: 3px solid var(--green); }
+  .reg-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .reg-patente {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--blue);
+  }
+  .reg-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 8px;
+  }
+  .reg-badge.pending { background: var(--accent-dim); color: var(--accent); border: 1px solid var(--accent); }
+  .reg-badge.synced { background: var(--green-dim); color: var(--green); border: 1px solid var(--green); }
+  .reg-details { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+  .reg-row { font-size: 12px; color: var(--muted); }
+  .reg-row span { color: var(--text); font-weight: 500; }
+  .reg-litros {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .reg-litros small { font-size: 12px; color: var(--muted); }
+  .del-reg {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 16px;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    transition: color 0.2s;
+  }
+  .del-reg:active { color: var(--red); }
+  .empty-hist {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  /* NAV BAR */
+  #nav-bar {
+    display: flex;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    position: sticky;
+    bottom: 0;
+  }
+  .nav-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 0 12px;
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 0.2s;
+    gap: 4px;
+    position: relative;
+  }
+  .nav-btn.active { color: var(--accent); }
+  .nav-btn .icon { font-size: 20px; }
+  .nav-btn .label { font-size: 10px; font-family: var(--mono); letter-spacing: 0.5px; }
+  .nav-notif {
+    position: absolute;
+    top: 8px;
+    right: calc(50% - 18px);
+    width: 7px; height: 7px;
+    background: var(--red);
+    border-radius: 50%;
+    display: none;
+  }
+  .nav-notif.show { display: block; }
+
+  /* TOAST */
+  #toast {
+    position: fixed;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--card2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-family: var(--mono);
+    font-size: 12px;
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 999;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* MS LOGIN OVERLAY */
+  #ms-login-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 24px;
+  }
+  #ms-login-overlay.open { display: flex; }
+  .ms-login-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 24px;
+    width: 100%;
+    max-width: 340px;
+    text-align: center;
+  }
+  .ms-logo { font-size: 40px; margin-bottom: 16px; }
+  .ms-login-box h3 { font-size: 18px; margin-bottom: 8px; }
+  .ms-login-box p { font-size: 13px; color: var(--muted); margin-bottom: 24px; line-height: 1.6; }
+  .btn-ms {
+    width: 100%;
+    padding: 14px;
+    background: #0078d4;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 13px;
+    cursor: pointer;
+    margin-bottom: 10px;
+    transition: opacity 0.2s;
+  }
+  .btn-ms:active { opacity: 0.85; }
+  .btn-skip {
+    width: 100%;
+    padding: 12px;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  /* CONFIG screen */
+  .config-section { margin-bottom: 24px; }
+  .config-section h4 {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .config-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .config-item:last-child { border-bottom: none; }
+  .config-item .right { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .config-item button {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .config-item button.danger { color: var(--red); border-color: var(--red); }
+
+  .version-tag {
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--border);
+    margin-top: 32px;
+  }
+</style>
+</head>
+<body>
+
+<!-- STATUS BAR -->
+<div id="status-bar">
+  <span class="app-title">⛽ COMBUSTIBLE</span>
+  <div class="status-right">
+    <span class="pending-badge" id="pending-badge">0 pendientes</span>
+    <div class="sync-dot" id="sync-dot"></div>
+    <span style="font-family:var(--mono);font-size:10px;color:var(--green);">● Google Sheets</span>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div id="main">
+
+  <!-- FORMULARIO -->
+  <div id="screen-form" class="screen active">
+
+    <div class="form-card">
+      <div class="form-card-title">Fecha y hora</div>
+      <div class="field">
+        <div class="datetime-display">
+          <span id="datetime-display">--</span>
+          <button class="datetime-refresh" onclick="refreshDatetime()" title="Actualizar hora">↻</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-card-title">Conductor y petrolero</div>
+
+      <div class="field">
+        <label>Conductor <span>*</span></label>
+        <select id="sel-conductor">
+          <option value="">Seleccionar conductor...</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Camión Petrolero — N° Interno <span>*</span></label>
+        <select id="sel-num-petrolero">
+          <option value="">Seleccionar N° interno...</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Camión Petrolero — Patente</label>
+        <div id="pat-petrolero-display" style="background:var(--bg);border:1.5px solid var(--border);border-radius:8px;padding:13px 14px;font-family:var(--mono);font-size:15px;color:var(--blue);">—</div>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-card-title">Equipo que recibe</div>
+
+      <div class="field">
+        <label>Tipo de equipo <span>*</span></label>
+        <select id="sel-tipo">
+          <option value="">Seleccionar tipo...</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Patente del equipo <span>*</span></label>
+        <select id="sel-patente">
+          <option value="">Seleccionar tipo primero...</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-card-title">Carga</div>
+
+      <div class="field">
+        <label>Litros abastecidos <span>*</span></label>
+        <div class="litros-row">
+          <button class="litros-btn" onclick="changeLitros(-10)">−</button>
+          <input class="litros-input" type="number" id="inp-litros" value="" min="0" max="9999" placeholder="0">
+          <span class="litros-unit">L</span>
+          <button class="litros-btn" onclick="changeLitros(10)">+</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Observaciones</label>
+        <textarea id="inp-obs" placeholder="Opcional..."></textarea>
+      </div>
+    </div>
+
+    <button class="btn-submit" id="btn-guardar" onclick="guardarRegistro()">
+      GUARDAR REGISTRO
+    </button>
+
+  </div><!-- /screen-form -->
+
+  <!-- SUCCESS -->
+  <div id="screen-success" class="screen">
+    <div id="success-screen">
+      <div class="success-icon">✓</div>
+      <h2>Registro guardado</h2>
+      <p id="success-equipo">—</p>
+      <p id="success-litros">—</p>
+      <p id="success-hora">—</p>
+      <div class="sync-status-msg" id="success-sync-msg"></div>
+      <button class="btn-new" onclick="nuevoRegistro()">+ Nuevo registro</button>
+    </div>
+  </div>
+
+  <!-- HISTORIAL -->
+  <div id="screen-historial" class="screen">
+    <div class="historial-header">
+      <h3>Historial</h3>
+      <button onclick="syncNow()" style="font-family:var(--mono);font-size:11px;padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;">↑ Sincronizar</button>
+    </div>
+    <div class="filter-row">
+      <button class="filter-chip active" onclick="filterHist('todos', this)">Todos</button>
+      <button class="filter-chip" onclick="filterHist('pending', this)">Pendientes</button>
+      <button class="filter-chip" onclick="filterHist('synced', this)">Sincronizados</button>
+    </div>
+    <div id="historial-list"></div>
+  </div>
+
+  <!-- CONFIG -->
+  <div id="screen-config" class="screen">
+    <div class="config-section">
+      <h4>Google Sheets</h4>
+      <div class="config-item">
+        <span>Destino de datos</span>
+        <span class="right" style="color:var(--green);">✓ Conectado</span>
+      </div>
+      <div class="config-item">
+        <span>Ver hoja de datos</span>
+        <span class="right"></span>
+        <button onclick="window.open('https://docs.google.com/spreadsheets','_blank')">Abrir</button>
+      </div>
+    </div>
+
+    <div class="config-section">
+      <h4>Sincronización</h4>
+      <div class="config-item">
+        <span>Registros pendientes</span>
+        <span class="right" id="cfg-pending">0</span>
+      </div>
+      <div class="config-item">
+        <span>Última sincronización</span>
+        <span class="right" id="cfg-last-sync">Nunca</span>
+      </div>
+      <div class="config-item">
+        <span></span>
+        <button onclick="syncNow()">Sincronizar ahora</button>
+      </div>
+    </div>
+
+    <div class="config-section">
+      <h4>Datos locales</h4>
+      <div class="config-item">
+        <span>Total registros guardados</span>
+        <span class="right" id="cfg-total">0</span>
+      </div>
+      <div class="config-item">
+        <span>Actualizar listas desde admin</span>
+        <span class="right"></span>
+        <button onclick="recargarListas()">Recargar</button>
+      </div>
+      <div class="config-item">
+        <span>Limpiar registros sincronizados</span>
+        <span class="right"></span>
+        <button class="danger" onclick="limpiarSincronizados()">Limpiar</button>
+      </div>
+    </div>
+
+    <div class="version-tag">v1.0.0 — Control de Combustible PWA</div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- NAV BAR -->
+<nav id="nav-bar">
+  <button class="nav-btn active" id="nav-form" onclick="showScreen('form')">
+    <span class="icon">📋</span>
+    <span class="label">REGISTRO</span>
+  </button>
+  <button class="nav-btn" id="nav-historial" onclick="showScreen('historial')">
+    <span class="icon">📂</span>
+    <span class="label">HISTORIAL</span>
+    <span class="nav-notif" id="notif-hist"></span>
+  </button>
+  <button class="nav-btn" id="nav-config" onclick="showScreen('config')">
+    <span class="icon">⚙️</span>
+    <span class="label">CONFIG</span>
+  </button>
+</nav>
+
+<!-- (sin overlay de login — Google Sheets no requiere autenticación) -->
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ============================================================
+// CONFIGURACIÓN — Google Apps Script
+// ============================================================
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwPL8fLpvDDNBwfwWg_hOR4LvuSWlqEPWHW6BznIXyn3Fjbcxm8gJMqmC-V2kmRLLXs-g/exec';
+// ============================================================
+
+// ============================================================
+// BASE DE DATOS LOCAL (IndexedDB via localStorage para simplicidad)
+// ============================================================
+function saveLocal(key, val) { localStorage.setItem('cc_'+key, JSON.stringify(val)); }
+function loadLocal(key, def) {
+  try { const v = localStorage.getItem('cc_'+key); return v ? JSON.parse(v) : def; } catch { return def; }
+}
+
+// ============================================================
+// DATOS MAESTROS (cargados desde el panel admin vía localStorage compartido)
+// ============================================================
+const DEFAULT_LISTAS = {
+  conductores: ['JORGE LAZO', 'PEDRO MENDIETA', 'ABRAHAM CAMPOS'],
+  tipos: ['Retroexcavadora', '3/4 Muestras', 'Manipulador Telescópico', 'Soldadores', 'Tracto', 'Rod Bin', 'Planos', 'Aljibe', 'Minibus', 'Camioneta', 'Sonda AGUA', 'Sonda DDH', 'SEMCO BOMBEO'],
+  petroleros: [
+    {num:'504',pat:'KHGW-65'},{num:'504',pat:'LRCH-32'},{num:'504',pat:'SSBT-98'},
+    {num:'1420',pat:'SVPZ-75'},{num:'1605',pat:'TFYL-77'},{num:'1617',pat:'TVKT-24'},
+    {num:'1700',pat:'LTJX-99'},{num:'1817',pat:''},{num:'116',pat:''}
+  ],
+  camiones: [
+    {pat:'TSTD-88',tipo:'Retroexcavadora'},{pat:'TSTD-89',tipo:'Retroexcavadora'},
+    {pat:'TSDH-93',tipo:'Retroexcavadora'},{pat:'GYPX-72',tipo:'Retroexcavadora'},
+    {pat:'LPXY-27',tipo:'Retroexcavadora'},{pat:'LTHZ-66',tipo:'Retroexcavadora'},
+    {pat:'PHLS-93',tipo:'Retroexcavadora'},{pat:'TKVV-94',tipo:'Retroexcavadora'},
+    {pat:'DPBD-52',tipo:'Retroexcavadora'},{pat:'DPBD-51',tipo:'Retroexcavadora'},
+    {pat:'TCYL-16',tipo:'Retroexcavadora'},{pat:'RCPC-59',tipo:'3/4 Muestras'},
+    {pat:'TDJL-32',tipo:'3/4 Muestras'},{pat:'VKKF-12',tipo:'3/4 Muestras'},
+    {pat:'VKKF-15',tipo:'3/4 Muestras'},{pat:'VLTB-20',tipo:'3/4 Muestras'},
+    {pat:'LCGX-56',tipo:'Manipulador Telescópico'},{pat:'LHTW-81',tipo:'Manipulador Telescópico'},
+    {pat:'LTHZ-64',tipo:'Manipulador Telescópico'},{pat:'PHRW-15',tipo:'Manipulador Telescópico'},
+    {pat:'HFYB-93',tipo:'Manipulador Telescópico'},{pat:'LTHS-20',tipo:'Manipulador Telescópico'},
+    {pat:'PHRV-28',tipo:'Manipulador Telescópico'},{pat:'TYTS-60',tipo:'Manipulador Telescópico'},
+    {pat:'TJJW-45',tipo:'Manipulador Telescópico'},{pat:'GYPT-95',tipo:'Manipulador Telescópico'},
+    {pat:'TKKL-40',tipo:'Manipulador Telescópico'},{pat:'GYPX-63',tipo:'Manipulador Telescópico'},
+    {pat:'KWGL-35',tipo:'Manipulador Telescópico'},{pat:'TRDD-53',tipo:'Manipulador Telescópico'},
+    {pat:'TYTS-64',tipo:'Manipulador Telescópico'},{pat:'TJJW-44',tipo:'Manipulador Telescópico'},
+    {pat:'KDVY-86',tipo:'Manipulador Telescópico'},{pat:'SWGT-84',tipo:'Soldadores'},
+    {pat:'RGJY-68',tipo:'Soldadores'},{pat:'KHGV-95',tipo:'Tracto'},
+    {pat:'PLFP-53',tipo:'Tracto'},{pat:'PRYF-25',tipo:'Tracto'},
+    {pat:'TSLC-32',tipo:'Tracto'},{pat:'LTJX-97',tipo:'Tracto'},
+    {pat:'SJTT-76',tipo:'Rod Bin'},{pat:'KHGW-79',tipo:'Rod Bin'},
+    {pat:'SVSZ-20',tipo:'Rod Bin'},{pat:'CTST-92',tipo:'Rod Bin'},
+    {pat:'CLTH-36',tipo:'Rod Bin'},{pat:'DSVB-54',tipo:'Rod Bin'},
+    {pat:'PLFP-62',tipo:'Planos'},{pat:'PGJB-47',tipo:'Planos'},
+    {pat:'PTGC-40',tipo:'Planos'},{pat:'SSBV-24',tipo:'Planos'},
+    {pat:'LJTB-21',tipo:'Planos'},{pat:'LJTB-22',tipo:'Planos'},
+    {pat:'LRCH-14',tipo:'Planos'},{pat:'PLFP-61',tipo:'Planos'},
+    {pat:'TBGK-43',tipo:'Planos'},{pat:'THYF-70',tipo:'Planos'},
+    {pat:'TSYB-33',tipo:'Planos'},{pat:'LXCG-81',tipo:'Planos'},
+    {pat:'SCCF-12',tipo:'Planos'},{pat:'SVPZ-74',tipo:'Planos'},
+    {pat:'SVPZ-78',tipo:'Planos'},{pat:'SVRB-62',tipo:'Planos'},
+    {pat:'SVPZ-77',tipo:'Planos'},{pat:'RFZX-84',tipo:'Planos'},
+    {pat:'HPSL-94',tipo:'Aljibe'},{pat:'RFZY-14',tipo:'Aljibe'},
+    {pat:'THYD-33',tipo:'Aljibe'},{pat:'JTJC-94',tipo:'Aljibe'},
+    {pat:'LXCF-90',tipo:'Aljibe'},{pat:'PDSF-44',tipo:'Aljibe'},
+    {pat:'PSBY-16',tipo:'Aljibe'},{pat:'RKLF-34',tipo:'Aljibe'},
+    {pat:'RKLF-37',tipo:'Aljibe'},{pat:'TKXF-54',tipo:'Aljibe'},
+    {pat:'THYD-34',tipo:'Aljibe'},{pat:'TFYP-72',tipo:'Aljibe'},
+    {pat:'TPHF-93',tipo:'Minibus'},{pat:'VGHR-52',tipo:'Minibus'},
+    {pat:'VGHR-45',tipo:'Minibus'},{pat:'VGHR-41',tipo:'Minibus'},
+    {pat:'VGHR-49',tipo:'Minibus'},{pat:'PZXX-43',tipo:'Minibus'},
+    {pat:'PHZK-79',tipo:'Camioneta'},{pat:'SKPX-95',tipo:'Camioneta'},
+    {pat:'TYPS-20',tipo:'Camioneta'},{pat:'TYPS-23',tipo:'Camioneta'},
+    {pat:'TLZD-32',tipo:'Camioneta'},{pat:'TLZT-27',tipo:'Camioneta'},
+    {pat:'TVWR-56',tipo:'Camioneta'},{pat:'TVWX-46',tipo:'Camioneta'},
+    {pat:'TYPS-22',tipo:'Camioneta'},{pat:'TVWR-55',tipo:'Camioneta'},
+    {pat:'TYPS-34',tipo:'Camioneta'},{pat:'TYPS-30',tipo:'Camioneta'},
+    {pat:'TYPS-25',tipo:'Camioneta'},{pat:'TPYH-55',tipo:'Camioneta'},
+    {pat:'TVWB-64',tipo:'Camioneta'},{pat:'TVWR-53',tipo:'Camioneta'},
+    {pat:'TYPS-28',tipo:'Camioneta'},{pat:'TYPS-33',tipo:'Camioneta'},
+    {pat:'TYPS-31',tipo:'Camioneta'},{pat:'TVWB-65',tipo:'Camioneta'},
+    {pat:'TVWB-68',tipo:'Camioneta'},{pat:'TYPS-29',tipo:'Camioneta'},
+    {pat:'TYPS-24',tipo:'Camioneta'},{pat:'TZWL-39',tipo:'Camioneta'},
+    {pat:'TVWB-67',tipo:'Camioneta'},{pat:'TVWR-57',tipo:'Camioneta'},
+    {pat:'TVWR-58',tipo:'Camioneta'},{pat:'TYPS-21',tipo:'Camioneta'},
+    {pat:'TLZD-24',tipo:'Camioneta'},{pat:'TYPS-26',tipo:'Camioneta'},
+    {pat:'TYPS-32',tipo:'Camioneta'},{pat:'TPYH-57',tipo:'Camioneta'},
+    {pat:'TLZS-62',tipo:'Camioneta'},{pat:'TVWB-63',tipo:'Camioneta'},
+    {pat:'TVWR-52',tipo:'Camioneta'},{pat:'TVWB-61',tipo:'Camioneta'},
+    {pat:'TVWB-62',tipo:'Camioneta'},{pat:'TYPS-27',tipo:'Camioneta'},
+    {pat:'TGBZ-46',tipo:'Camioneta'},{pat:'TZWL-40',tipo:'Camioneta'},
+    {pat:'TYPZ-96',tipo:'Camioneta'},{pat:'VDRR-40',tipo:'Camioneta'},
+    {pat:'TZSV-96',tipo:'Camioneta'},{pat:'CH9-54',tipo:'Sonda AGUA'},
+    {pat:'CH5-03',tipo:'SEMCO BOMBEO'},{pat:'CH9-44',tipo:'Sonda AGUA'},
+    {pat:'CH1-144',tipo:'Sonda DDH'},{pat:'CH1-83',tipo:'Sonda DDH'},
+    {pat:'CH5-11',tipo:'SEMCO BOMBEO'},{pat:'CH9-41',tipo:'Sonda AGUA'},
+    {pat:'CH5-13',tipo:'SEMCO BOMBEO'},{pat:'CH1-133',tipo:'Sonda DDH'},
+    {pat:'CH1-160',tipo:'Sonda DDH'},{pat:'CH1-135',tipo:'Sonda DDH'},
+    {pat:'CH9-53',tipo:'Sonda AGUA'},{pat:'CH9-43',tipo:'Sonda AGUA'},
+    {pat:'CH1-155',tipo:'Sonda DDH'},{pat:'CH1-142',tipo:'Sonda DDH'},
+    {pat:'CH5-08',tipo:'SEMCO BOMBEO'},{pat:'CH9-65',tipo:'Sonda AGUA'},
+    {pat:'CH9-64',tipo:'Sonda AGUA'},{pat:'CH9-50',tipo:'Sonda AGUA'},
+    {pat:'CH9-66',tipo:'Sonda AGUA'},{pat:'CH1-156',tipo:'Sonda DDH'},
+    {pat:'CH9-56',tipo:'Sonda AGUA'},{pat:'CH9-55',tipo:'Sonda AGUA'},
+    {pat:'CH1-161',tipo:'Sonda DDH'},{pat:'CH9-48',tipo:'Sonda AGUA'},
+    {pat:'CH9-63',tipo:'Sonda AGUA'},{pat:'CH1-146',tipo:'Sonda DDH'},
+    {pat:'CH1-143',tipo:'Sonda DDH'},{pat:'CH1-162',tipo:'Sonda DDH'},
+    {pat:'CH1-140',tipo:'Sonda DDH'},{pat:'CH1-141',tipo:'Sonda DDH'},
+    {pat:'CH1-154',tipo:'Sonda DDH'},{pat:'CH1-158',tipo:'Sonda DDH'},
+    {pat:'CH1-120',tipo:'Sonda DDH'},{pat:'CH1-132',tipo:'Sonda DDH'},
+    {pat:'CH1-159',tipo:'Sonda DDH'}
+  ]
+};
+
+function getListas() {
+  const cached = loadLocal('listas_cache', null);
+  if (cached) return cached;
+  return DEFAULT_LISTAS;
+}
+
+async function cargarListasDesdeSheets() {
+  if (!navigator.onLine) return;
+  try {
+    const r = await fetch(GOOGLE_SCRIPT_URL + '?action=getListas');
+    if (r.ok) {
+      const data = await r.json();
+      if (data.ok && data.listas) {
+        saveLocal('listas_cache', data.listas);
+        saveLocal('listas_updated', new Date().toLocaleString('es-CL'));
+        iniciarFormulario();
+        showToast('✓ Listas actualizadas desde Google Sheets');
+      }
+    }
+  } catch(e) { console.warn('No se pudieron cargar listas:', e); }
+}
+
+// ============================================================
+// GOOGLE SHEETS SYNC — via JSONP (evita CORS)
+// ============================================================
+function syncRowToSheets(registro) {
+  return new Promise((resolve) => {
+    const cbName = 'cb_' + Date.now();
+    const params = new URLSearchParams({
+      fechaHora:    registro.fechaHora,
+      conductor:    registro.conductor,
+      numPetrolero: registro.numPetrolero,
+      patPetrolero: registro.patPetrolero,
+      tipo:         registro.tipo,
+      patente:      registro.patente,
+      litros:       registro.litros,
+      obs:          registro.obs || '',
+      callback:     cbName
+    });
+    const script = document.createElement('script');
+    const timer = setTimeout(() => {
+      delete window[cbName];
+      script.remove();
+      resolve(false);
+    }, 10000);
+    window[cbName] = (data) => {
+      clearTimeout(timer);
+      delete window[cbName];
+      script.remove();
+      resolve(data && data.ok ? true : false);
+    };
+    script.src = GOOGLE_SCRIPT_URL + '?' + params.toString();
+    document.head.appendChild(script);
+  });
+}
+
+// ============================================================
+// REGISTROS
+// ============================================================
+function getRegistros() { return loadLocal('registros', []); }
+function saveRegistros(r) { saveLocal('registros', r); }
+
+function guardarRegistro() {
+  const conductor = document.getElementById('sel-conductor').value;
+  const numPet = document.getElementById('sel-num-petrolero').value;
+  const tipo = document.getElementById('sel-tipo').value;
+  const patente = document.getElementById('sel-patente').value;
+  const litros = parseFloat(document.getElementById('inp-litros').value);
+  const obs = document.getElementById('inp-obs').value.trim();
+
+  if (!conductor) { showToast('⚠ Selecciona el conductor'); return; }
+  if (!numPet) { showToast('⚠ Selecciona el camión petrolero'); return; }
+  if (!tipo) { showToast('⚠ Selecciona el tipo de equipo'); return; }
+  if (!patente) { showToast('⚠ Selecciona la patente del equipo'); return; }
+  if (!litros || litros <= 0) { showToast('⚠ Ingresa los litros'); return; }
+
+  const listas = getListas();
+  const petroleum = listas.petroleros.find(p => p.num === numPet);
+
+  const registro = {
+    id: Date.now().toString(),
+    fechaHora: new Date().toLocaleString('es-CL'),
+    conductor,
+    numPetrolero: numPet,
+    patPetrolero: petroleum ? petroleum.pat : '',
+    tipo,
+    patente,
+    litros,
+    obs,
+    status: 'pending',
+    createdAt: Date.now()
+  };
+
+  const registros = getRegistros();
+  registros.unshift(registro);
+  saveRegistros(registros);
+
+  // Mostrar éxito
+  document.getElementById('success-equipo').textContent = `${tipo} — ${patente}`;
+  document.getElementById('success-litros').textContent = `${litros} litros`;
+  document.getElementById('success-hora').textContent = registro.fechaHora;
+
+  if (navigator.onLine) {
+    document.getElementById('success-sync-msg').textContent = '☁ Sincronizando con Google Sheets...';
+    syncRegistro(registro);
+  } else {
+    document.getElementById('success-sync-msg').textContent = '📴 Sin conexión — se sincronizará automáticamente';
+  }
+
+  updateBadges();
+  showScreen('success');
+}
+
+async function syncRegistro(registro) {
+  setSyncDot('syncing');
+  const ok = await syncRowToSheets(registro);
+  if (ok) {
+    const registros = getRegistros();
+    const idx = registros.findIndex(r => r.id === registro.id);
+    if (idx >= 0) { registros[idx].status = 'synced'; saveRegistros(registros); }
+    document.getElementById('success-sync-msg').textContent = '✓ Guardado en Google Sheets';
+    saveLocal('last_sync', new Date().toLocaleString('es-CL'));
+    updateBadges();
+  }
+  setSyncDot('online');
+}
+
+async function syncNow() {
+  if (!navigator.onLine) { showToast('Sin conexión a internet'); return; }
+  const registros = getRegistros();
+  const pendientes = registros.filter(r => r.status === 'pending');
+  if (!pendientes.length) { showToast('Sin registros pendientes'); return; }
+  setSyncDot('syncing');
+  showToast(`Sincronizando ${pendientes.length} registro(s)...`);
+  let ok = 0;
+  for (const reg of pendientes) {
+    const synced = await syncRowToSheets(reg);
+    if (synced) {
+      const idx = registros.findIndex(r => r.id === reg.id);
+      if (idx >= 0) registros[idx].status = 'synced';
+      ok++;
+    }
+  }
+  saveRegistros(registros);
+  saveLocal('last_sync', new Date().toLocaleString('es-CL'));
+  updateBadges();
+  renderHistorial();
+  setSyncDot('online');
+  showToast(`✓ ${ok} de ${pendientes.length} registros enviados a Google Sheets`);
+}
+
+// ============================================================
+// FORMULARIO
+// ============================================================
+function iniciarFormulario() {
+  const listas = getListas();
+
+  // Conductores
+  const sc = document.getElementById('sel-conductor');
+  sc.innerHTML = '<option value="">Seleccionar conductor...</option>' +
+    listas.conductores.map(c => `<option>${c}</option>`).join('');
+
+  // Petroleros
+  const unique = [...new Map(listas.petroleros.map(p => [p.num, p])).values()];
+  const sp = document.getElementById('sel-num-petrolero');
+  sp.innerHTML = '<option value="">Seleccionar N° interno...</option>' +
+    unique.map(p => `<option value="${p.num}">${p.num}${p.pat ? ' — '+p.pat : ''}</option>`).join('');
+
+  sp.onchange = function() {
+    const sel = listas.petroleros.find(p => p.num === this.value);
+    document.getElementById('pat-petrolero-display').textContent = sel?.pat || '—';
+  };
+
+  // Tipos
+  const st = document.getElementById('sel-tipo');
+  st.innerHTML = '<option value="">Seleccionar tipo...</option>' +
+    listas.tipos.map(t => `<option>${t}</option>`).join('');
+
+  st.onchange = function() {
+    const spt = document.getElementById('sel-patente');
+    const filtered = listas.camiones.filter(c => c.tipo === this.value);
+    spt.innerHTML = filtered.length
+      ? '<option value="">Seleccionar patente...</option>' + filtered.map(c => `<option>${c.pat}</option>`).join('')
+      : '<option value="">Sin equipos para este tipo</option>';
+  };
+
+  refreshDatetime();
+}
+
+function refreshDatetime() {
+  const now = new Date();
+  const str = now.toLocaleString('es-CL', {
+    weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+  document.getElementById('datetime-display').textContent = str;
+}
+
+function changeLitros(delta) {
+  const inp = document.getElementById('inp-litros');
+  const current = parseFloat(inp.value) || 0;
+  const next = Math.max(0, current + delta);
+  inp.value = next || '';
+}
+
+function nuevoRegistro() {
+  document.getElementById('sel-conductor').value = '';
+  document.getElementById('sel-num-petrolero').value = '';
+  document.getElementById('pat-petrolero-display').textContent = '—';
+  document.getElementById('sel-tipo').value = '';
+  document.getElementById('sel-patente').innerHTML = '<option value="">Seleccionar tipo primero...</option>';
+  document.getElementById('inp-litros').value = '';
+  document.getElementById('inp-obs').value = '';
+  refreshDatetime();
+  showScreen('form');
+}
+
+// ============================================================
+// HISTORIAL
+// ============================================================
+let currentFilter = 'todos';
+
+function renderHistorial() {
+  const registros = getRegistros();
+  const filtered = currentFilter === 'todos' ? registros
+    : registros.filter(r => r.status === currentFilter);
+  const el = document.getElementById('historial-list');
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty-hist">Sin registros${currentFilter !== 'todos' ? ' '+currentFilter+'s' : ''}</div>`;
+    return;
+  }
+  el.innerHTML = filtered.map(r => `
+    <div class="registro-card ${r.status}">
+      <div class="reg-header">
+        <span class="reg-patente">${r.patente}</span>
+        <span class="reg-badge ${r.status}">${r.status === 'pending' ? '↑ Pendiente' : '✓ Sync'}</span>
+      </div>
+      <div class="reg-litros">${r.litros} <small>litros</small></div>
+      <div class="reg-details">
+        <div class="reg-row">Conductor: <span>${r.conductor}</span></div>
+        <div class="reg-row">Petrolero: <span>${r.numPetrolero}</span></div>
+        <div class="reg-row">Tipo: <span>${r.tipo}</span></div>
+        <div class="reg-row">Fecha: <span>${r.fechaHora}</span></div>
+        ${r.obs ? `<div class="reg-row" style="grid-column:1/-1">Obs: <span>${r.obs}</span></div>` : ''}
+      </div>
+      <button class="del-reg" onclick="eliminarRegistro('${r.id}')">🗑</button>
+    </div>`).join('');
+}
+
+function filterHist(filter, btn) {
+  currentFilter = filter;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  renderHistorial();
+}
+
+function eliminarRegistro(id) {
+  if (!confirm('¿Eliminar este registro?')) return;
+  const registros = getRegistros().filter(r => r.id !== id);
+  saveRegistros(registros);
+  updateBadges();
+  renderHistorial();
+  showToast('Registro eliminado');
+}
+
+// ============================================================
+// UI HELPERS
+// ============================================================
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (name === 'form' || name === 'success') {
+    document.getElementById('screen-' + (name === 'success' ? 'success' : 'form')).classList.add('active');
+    if (name === 'form') document.getElementById('nav-form').classList.add('active');
+  } else {
+    document.getElementById('screen-' + name).classList.add('active');
+    document.getElementById('nav-' + name).classList.add('active');
+  }
+  if (name === 'historial') renderHistorial();
+  if (name === 'config') updateConfig();
+  document.getElementById('main').scrollTop = 0;
+}
+
+function setSyncDot(state) {
+  const dot = document.getElementById('sync-dot');
+  dot.className = 'sync-dot';
+  if (state === 'offline') dot.classList.add('offline');
+  if (state === 'syncing') dot.classList.add('syncing');
+}
+
+function updateSyncDot() {
+  setSyncDot(navigator.onLine ? (msToken ? 'online' : 'online') : 'offline');
+}
+
+function updateBadges() {
+  const registros = getRegistros();
+  const pending = registros.filter(r => r.status === 'pending').length;
+  const badge = document.getElementById('pending-badge');
+  badge.textContent = pending + ' pendiente' + (pending !== 1 ? 's' : '');
+  badge.classList.toggle('show', pending > 0);
+  document.getElementById('notif-hist').classList.toggle('show', pending > 0);
+  document.getElementById('cfg-pending').textContent = pending;
+  document.getElementById('cfg-total').textContent = registros.length;
+}
+
+function updateConfig() {
+  updateBadges();
+  document.getElementById('cfg-last-sync').textContent = loadLocal('last_sync', 'Nunca');
+  if (msUser) {
+    document.getElementById('cfg-ms-user').textContent = msUser.displayName || msUser.mail;
+    document.getElementById('cfg-excel-file').textContent = EXCEL_FILENAME;
+  }
+}
+
+function showMSLogin() { document.getElementById('ms-login-overlay').classList.add('open'); }
+function closeMSLogin() { document.getElementById('ms-login-overlay').classList.remove('open'); }
+
+function recargarListas() {
+  cargarListasDesdeSheets();
+}
+
+function limpiarSincronizados() {
+  if (!confirm('¿Eliminar todos los registros ya sincronizados del historial local?')) return;
+  const registros = getRegistros().filter(r => r.status !== 'synced');
+  saveRegistros(registros);
+  updateBadges();
+  showToast('✓ Registros sincronizados eliminados');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ============================================================
+// ONLINE/OFFLINE
+// ============================================================
+window.addEventListener('online', () => {
+  updateSyncDot();
+  showToast('✓ Conexión restaurada — sincronizando...');
+  syncNow();
+});
+window.addEventListener('offline', () => {
+  setSyncDot('offline');
+  showToast('📴 Sin conexión — modo offline');
+});
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  iniciarFormulario(); // carga datos locales inmediatamente
+  updateBadges();
+  updateSyncDot();
+  setInterval(refreshDatetime, 60000);
+  if (navigator.onLine) {
+    // Cargar listas frescas desde Google Sheets
+    setTimeout(cargarListasDesdeSheets, 1000);
+    // Sincronizar registros pendientes
+    const pending = getRegistros().filter(r => r.status === 'pending');
+    if (pending.length) setTimeout(syncNow, 2000);
+  }
+});
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .then(() => console.log("SW registrado"))
+      .catch(e => console.warn("SW error:", e));
+  });
+}
+</script>
+</body>
+</html>
